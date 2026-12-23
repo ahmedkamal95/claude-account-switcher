@@ -47,7 +47,7 @@ struct UpdatesCard: View {
 
     var body: some View {
         let u = model.updater
-        Card("Updates", note: "Looks on GitHub at most once a day. Nothing about you, your accounts or this Mac is sent.") {
+        Card("Updates", note: "Looks on GitHub once a day, or again after 30 minutes if that fails. Nothing about you, your accounts or this Mac is sent.") {
             Row("Version \(Updater.version)", detail: detail) {
                 HStack(spacing: 10) {
                     if u.isBusy { ProgressView().controlSize(.small) }

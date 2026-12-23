@@ -154,7 +154,7 @@ final class AppModel {
         Task { await askForNotifications() }
     }
 
-    /// Once a day at most. Installs by itself only when that was chosen, and while no window of the app is open.
+    /// Runs every 30 minutes, and asks GitHub once a day. Installs by itself only when that was chosen, and while no window of the app is open.
     func lookForUpdate() async {
         guard state.updates != .manual else { return }
         if state.lastUpdateCheck.map({ Date().timeIntervalSince($0) > 86400 }) ?? true { await checkForUpdate() }
@@ -169,8 +169,9 @@ final class AppModel {
 
     func checkForUpdate() async {
         guard !isDemo else { return }
-        state.lastUpdateCheck = Date()
         await updater.check()
+        // Only an answer counts for the day. After a failure, the next look in 30 minutes tries again.
+        if [.available, .upToDate].contains(updater.phase) { state.lastUpdateCheck = Date() }
     }
 
     func askForNotifications() async {

@@ -195,7 +195,18 @@ enum SelfCheck {
         guard let feeds = env["CHECK_FEEDS"], Bundle.main.bundleIdentifier?.hasSuffix(".settingscheck") == true else { print("FAIL  use scripts/check-settings.sh"); exit(1) }
         m.state.updates = .manual
         if env["CHECK_AUTOMATIC"] != nil {
+            _ = await wait(10) { !m.updater.isBusy }
+            m.state.lastUpdateCheck = nil
+            m.state.updates = .notify
+            m.updater.feed = URL(string: feeds + "none.json")!
+            await m.lookForUpdate()
+            check("a failed check doesn't count for the day", m.updater.phase == .failed("No version has been published yet.") && m.state.lastUpdateCheck == nil)
+            m.updater.feed = URL(string: feeds + "same.json")!
+            await m.lookForUpdate()
+            check("so the next look tries again", m.updater.phase == .upToDate && m.state.lastUpdateCheck != nil)
             m.updater.feed = URL(string: feeds + "good.json")!
+            await m.lookForUpdate()
+            check("after an answer it waits a day", m.updater.release == nil)
             m.state.lastUpdateCheck = nil
             m.state.updates = .automatic
             app.showSettings(.general)

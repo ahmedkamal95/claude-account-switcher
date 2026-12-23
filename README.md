@@ -152,6 +152,8 @@ In **Settings > General**, choose what happens with new versions:
 - **Tell me:** checks once a day and shows an **Update** button. This is the default.
 - **Only when I check:** nothing happens until you click **Check now**.
 
+If a daily check fails, for example because you're offline, the app tries again after 30 minutes.
+
 Before replacing anything, the app compares the download with the checksum GitHub publishes, and checks its version, identifier and code signature. If a check fails, the installed version stays.
 
 After an update, macOS may ask again for permissions you already gave, unless the build is signed with a Developer ID.
@@ -191,6 +193,6 @@ Set `SIGN_IDENTITY` to a Developer ID certificate and `NOTARY_PROFILE` to a `not
 
 `ClaudeSwitcher --snapshots <folder>` draws the pictures on this page.
 
----
+## License
 
-An independent app, not made by Anthropic.
+[MIT](LICENSE). An independent app, not made by Anthropic.
