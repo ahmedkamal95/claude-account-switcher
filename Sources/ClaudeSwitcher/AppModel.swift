@@ -38,7 +38,18 @@ final class AppModel {
     let isDemo: Bool
     @ObservationIgnored private let desktop: DesktopController
     @ObservationIgnored private var loops: [Task<Void, Never>] = []
-    @ObservationIgnored var onHotKeyChange: (HotKeyChoice) -> Void = { _ in }
+    let updater = Updater()
+    /// Shortcuts another app already has.
+    var refusedShortcuts: Set<ShortcutAction> = []
+    var notifications = Notifier.Permission.unknown
+    /// Until the person answers, macOS already reports the permission as denied.
+    var isAskingForNotifications: Bool { openQuestions > 0 }
+    private var openQuestions = 0
+    var claudeVersion: String?
+    @ObservationIgnored var onShortcutsChange: ([String: Shortcut]) -> Set<ShortcutAction> = { _ in [] }
+    @ObservationIgnored var onThemeChange: (Theme) -> Void = { _ in }
+    /// Whether the app can restart itself without interrupting anyone.
+    @ObservationIgnored var isIdle: () -> Bool = { true }
 
     init(paths: Paths, state: AppState, isDemo: Bool = false) {
         self.paths = paths
@@ -54,6 +65,8 @@ final class AppModel {
     // MARK: Saving
 
     private func save(_ old: AppState) {
+        if state.theme != old.theme { onThemeChange(state.theme) }
+        if state.shortcuts != old.shortcuts { refusedShortcuts = onShortcutsChange(state.shortcuts) }
         guard !isDemo, !isUninstalled else { return }
         attempt { try store.save(state) }
         let active = state.account(state.cliAccountID)
@@ -61,7 +74,6 @@ final class AppModel {
         if state.shareSkills != old.shareSkills {
             for account in state.accounts { attempt { try store.setSharing(account, on: state.shareSkills) } }
         }
-        if state.hotKey != old.hotKey { onHotKeyChange(state.hotKey) }
     }
 
     private func attempt(_ work: () throws -> Void) {
@@ -93,6 +105,12 @@ final class AppModel {
             while !Task.isCancelled {
                 self?.tick()
                 try? await Task.sleep(for: .seconds(15))
+            }
+        })
+        loops.append(Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.lookForUpdate()
+                try? await Task.sleep(for: .seconds(1800))
             }
         })
     }
@@ -131,6 +149,45 @@ final class AppModel {
         guard !isDemo else { return }
         browserProfiles = Browsers.choices(installed: InstalledBrowsers.list(), home: paths.home)
         Task { githubUsers = await GitHubCLI.users(home: paths.home) }
+        Task { claudeVersion = await cli.version() }
+        // macOS shows its question the first time the app opens, and answers by itself after that.
+        Task { await askForNotifications() }
+    }
+
+    /// Once a day at most. Installs by itself only when that was chosen, and while no window of the app is open.
+    func lookForUpdate() async {
+        guard state.updates != .manual else { return }
+        if state.lastUpdateCheck.map({ Date().timeIntervalSince($0) > 86400 }) ?? true { await checkForUpdate() }
+        guard let release = updater.release, !Task.isCancelled else { return }
+        if state.updates == .automatic {
+            if isIdle(), !isSwitchingDesktop, !isRefreshing, busy.isEmpty { await updater.install() }
+        } else if state.announcedVersion != release.version {
+            state.announcedVersion = release.version
+            Notifier.shared.send("Claude Switcher \(release.version) is available", "Open the menu to update.", sound: false)
+        }
+    }
+
+    func checkForUpdate() async {
+        guard !isDemo else { return }
+        state.lastUpdateCheck = Date()
+        await updater.check()
+    }
+
+    func askForNotifications() async {
+        guard !isDemo else { return }
+        openQuestions += 1
+        let answer = await Notifier.shared.ask()
+        openQuestions -= 1
+        notifications = answer
+    }
+
+    func sendTestNotification() async {
+        await askForNotifications()
+        guard notifications == .allowed else { return }
+        let name = state.accounts.first?.name ?? "Work"
+        Notifier.shared.send("\(name) has used \(state.alerts.first)% of its 5-hour limit", "This is a test from Claude Switcher.", sound: state.alerts.sound) { error in
+            if let text = error?.localizedDescription { Task { @MainActor in self.problem = text } }
+        }
     }
 
     func refresh() async {
@@ -159,7 +216,7 @@ final class AppModel {
             }
             let new = try await cli.usage(account)
             for event in UsageEvent.between(usage[account.id], new, settings: state.alerts) {
-                Notifier.post(event, account: account)
+                if !state.alerts.muted.contains(account.id) { Notifier.shared.post(event, account: account, sound: state.alerts.sound) }
             }
             usage[account.id] = new
             usageErrors[account.id] = nil
@@ -188,7 +245,7 @@ final class AppModel {
             if alreadyOpen && (isActive(account, .desktop) || state.desktopMode == .sideBySide) {
                 state.desktopAccountID = account.id
                 desktop.bringForward(account, state)
-            } else if state.desktopMode == .quitAndReopen && !openDesktops.isEmpty {
+            } else if state.desktopMode == .quitAndReopen && state.asksBeforeClosingDesktop && !openDesktops.isEmpty {
                 pendingDesktop = account
             } else {
                 Task { await openDesktop(account) }
@@ -354,7 +411,7 @@ final class AppModel {
             return .blocked(error.localizedDescription)
         }
         shellIsOn = false
-        if LoginItem.isOn { try? LoginItem.set(false) }
+        try? LoginItem.set(false)
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
         // Fails when the app runs from the DMG or a read-only place. The person then does this step.
         var inTrash: NSURL?

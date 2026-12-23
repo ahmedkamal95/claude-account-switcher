@@ -80,17 +80,18 @@ public enum UsageEvent: Equatable, Sendable {
     /// What changed between two readings that is worth a notification.
     public static func between(_ old: Usage?, _ new: Usage, settings: AlertSettings) -> [UsageEvent] {
         guard let old else { return [] }
-        return check(old.fiveHour, new.fiveHour, "5-hour", settings) + check(old.sevenDay, new.sevenDay, "7-day", settings)
+        return (settings.fiveHour ? check(old.fiveHour, new.fiveHour, "5-hour", settings) : [])
+            + (settings.sevenDay ? check(old.sevenDay, new.sevenDay, "7-day", settings) : [])
     }
 
     private static func check(_ old: UsageWindow?, _ new: UsageWindow?, _ limit: String,
                               _ s: AlertSettings) -> [UsageEvent] {
         guard let old, let new else { return [] }
         if new.percent < old.percent {
-            return s.onReset && old.percent >= 80 && new.percent < 80 ? [.reset(limit: limit)] : []
+            return s.onReset && old.percent >= s.first && new.percent < s.first ? [.reset(limit: limit)] : []
         }
-        if s.at95, old.percent < 95, new.percent >= 95 { return [.reached(95, limit: limit)] }
-        if s.at80, old.percent < 80, new.percent >= 80 { return [.reached(80, limit: limit)] }
+        if s.secondOn, old.percent < s.second, new.percent >= s.second { return [.reached(s.second, limit: limit)] }
+        if s.firstOn, old.percent < s.first, new.percent >= s.first { return [.reached(s.first, limit: limit)] }
         return []
     }
 }

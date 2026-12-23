@@ -37,6 +37,13 @@ public struct ClaudeCLI: Sendable {
         return env
     }
 
+    /// For example "2.1.5". nil when Claude Code isn't installed.
+    public func version() async -> String? {
+        let any = Account.standard(name: "", color: .purple)
+        guard let out = try? await run(any, ["--version"], timeout: 15), out.code == 0 else { return nil }
+        return String(decoding: out.stdout, as: UTF8.self).split(separator: " ").first.map(String.init)
+    }
+
     public func status(_ account: Account) async throws -> CLIStatus {
         let out = try await run(account, ["auth", "status", "--json"], timeout: 20)
         return try Self.parseStatus(out.stdout)

@@ -15,7 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     let popover = NSPopover()
     var settings: NSWindow?
     let route = SettingsRoute()
-    private let hotKey = HotKey()
+    private let hotKeys = HotKeys()
     private var isFirstRun = false
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -30,12 +30,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             Task { await SelfCheck.uninstall(self, home: URL(filePath: args[i + 1])) }
             return
         }
+        if let i = args.firstIndex(of: "--relaunched"), args.indices.contains(i + 1) {
+            try? Data(Updater.version.utf8).write(to: URL(filePath: args[i + 1]))
+            exit(0)
+        }
+        if let i = args.firstIndex(of: "--login"), args.indices.contains(i + 1) {
+            do { if args[i + 1] != "status" { try LoginItem.set(args[i + 1] == "on") } } catch { print("error:", error.localizedDescription) }
+            print(LoginItem.state)
+            exit(0)
+        }
         if args.contains("--check-links") { Task { await SelfCheck.links(self) }; return }
         if args.contains("--status") { SelfCheck.printStatus(); exit(0) }
         #endif
         installMenu()
         Task {
             #if DEBUG
+            if let i = args.firstIndex(of: "--check-settings"), args.indices.contains(i + 1) {
+                model = AppModel(paths: Paths(home: URL(filePath: args[i + 1])), state: AppState())
+                begin()
+                await SelfCheck.settings(self)
+                return
+            }
             if args.contains("--check") {
                 model = SelfCheck.model()
                 begin()
@@ -43,7 +58,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 return
             }
             #endif
+            #if DEBUG
+            // macOS may start a test copy by itself. It must never use the real accounts.
+            if Bundle.main.bundleIdentifier?.hasSuffix("check") == true { exit(0) }
+            #endif
             if args.contains("--demo") { model = Demo.model() } else {
+                if isSecondCopy() { NSApp.terminate(nil); return }
                 guard let loaded = await loadModel() else { return }
                 model = loaded
             }
@@ -85,10 +105,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let host = NSHostingController(rootView: PopoverView(model: model) { [weak self] in self?.showSettings($0) })
         host.sizingOptions = .preferredContentSize
         popover.contentViewController = host
-        HotKey.action = { [weak self] in self?.togglePopover() }
-        model.onHotKeyChange = { [weak self] in self?.hotKey.set($0) }
-        hotKey.set(model.state.hotKey)
-        if !model.isDemo { Notifier.requestPermission() }
+        HotKeys.action = { [weak self] in self?.run($0) }
+        model.onShortcutsChange = { [weak self] in self?.hotKeys.set($0) ?? [] }
+        model.refusedShortcuts = hotKeys.set(model.state.shortcuts)
+        model.onThemeChange = { [weak self] in self?.apply($0) }
+        apply(model.state.theme)
+        model.isIdle = { [weak self] in self?.popover.isShown == false && self?.settings?.isVisible != true }
+        Notifier.shared.onClick = { [weak self] in if self?.popover.isShown == false { self?.togglePopover() } }
+        if !model.isDemo {
+            Notifier.shared.start()
+            LoginItem.refresh()
+        }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.model.refresh() }
         }
@@ -96,6 +123,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         model.start()
         // A menu bar app is easy to miss, so a new install opens its window.
         if isFirstRun { showSettings(.accounts) }
+    }
+
+    /// The menu bar item isn't changed: it has to follow the menu bar, which can be dark in light mode.
+    private func apply(_ theme: Theme) {
+        NSApp.appearance = theme.appearance
+        popover.appearance = theme.appearance
+    }
+
+    func run(_ action: ShortcutAction) {
+        switch action {
+        case .openMenu: togglePopover()
+        case .refresh: Task { await model.refresh() }
+        case .nextCLI: if let a = model.state.next(.cli) { model.choose(a, .cli) }
+        case .nextDesktop:
+            guard let a = model.state.next(.desktop) else { return }
+            model.choose(a, .desktop)
+            // The question about closing Claude is asked in the menu.
+            if model.pendingDesktop != nil, !popover.isShown {
+                togglePopover()
+                model.pendingDesktop = a
+            }
+        }
+    }
+
+    /// Two copies would both write the accounts file. The newer one steps aside.
+    private func isSecondCopy() -> Bool {
+        guard let id = Bundle.main.bundleIdentifier, Bundle.main.bundleURL.pathExtension == "app" else { return false }
+        let mine = NSRunningApplication.current
+        return NSRunningApplication.runningApplications(withBundleIdentifier: id).contains {
+            $0 != mine && !$0.isTerminated && ($0.launchDate ?? .distantPast) <= (mine.launchDate ?? .now)
+        }
     }
 
     private func drawLabel() {
@@ -136,6 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             i.target = self
         }
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Check for Updates…", action: #selector(menuUpdates), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(menuSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Quit Claude Switcher", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
@@ -145,6 +204,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     @objc private func pickCLI(_ sender: NSMenuItem) {
         if let id = sender.representedObject as? String, let a = model.state.account(id) { model.choose(a, .cli) }
+    }
+    @objc private func menuUpdates() {
+        showSettings(.general)
+        Task { await model.checkForUpdate() }
     }
     @objc private func menuSettings() { showSettings(.accounts) }
 

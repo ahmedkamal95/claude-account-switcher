@@ -66,9 +66,14 @@ func date(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
         #expect(UsageEvent.between(u(50), u(97), settings: s) == [.reached(95, limit: "5-hour")])
         #expect(UsageEvent.between(u(97), u(2), settings: s) == [.reset(limit: "5-hour")])
         #expect(UsageEvent.between(u(40), u(2), settings: s).isEmpty)
-        var off = s; off.at80 = false; off.onReset = false
+        var off = s; off.firstOn = false; off.onReset = false
         #expect(UsageEvent.between(u(79), u(81), settings: off).isEmpty)
         #expect(UsageEvent.between(u(97), u(2), settings: off).isEmpty)
+        var own = s; own.first = 50; own.second = 70
+        #expect(UsageEvent.between(u(49), u(52), settings: own) == [.reached(50, limit: "5-hour")])
+        #expect(UsageEvent.between(u(52), u(71), settings: own) == [.reached(70, limit: "5-hour")])
+        own.fiveHour = false
+        #expect(UsageEvent.between(u(49), u(99), settings: own).isEmpty)
     }
 }
 
@@ -110,6 +115,10 @@ func date(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
             let one = ToolbarBuilder.segments(state: s, usage: usage, now: now)
             #expect(one.map(\.name) == ["Work"]); #expect(one[0].icon == (icon == .surface ? .initial : icon))
         }
+    }
+    @Test func turnsOrangeAtTheFirstAlertLevel() {
+        var s = state; s.alerts.first = 60
+        #expect(ToolbarBuilder.segments(state: s, usage: usage, now: now)[0].limits.map(\.isWarning) == [false, true])
     }
     @Test func followsEachSurfaceSeparately() {
         #expect(line { $0.toolbar.source = .desktop } == "Personal 5h 88% 7d 22%")

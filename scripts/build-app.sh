@@ -1,11 +1,12 @@
 #!/bin/bash
-# Builds dist/Claude Switcher.app for Apple silicon and Intel.
+# Builds .build/app/Claude Switcher.app for Apple silicon and Intel. It stays out of dist, because macOS ties
+# "Open at login" to the first copy of an app it sees, and that should be the one in Applications.
 # Signed for this Mac only unless SIGN_IDENTITY names a Developer ID certificate.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 swift build -c release --arch arm64 --arch x86_64
 bin=$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)
-app="dist/Claude Switcher.app"
+app=".build/app/Claude Switcher.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/ClaudeSwitcher" "$app/Contents/MacOS/"

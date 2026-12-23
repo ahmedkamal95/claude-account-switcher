@@ -88,10 +88,10 @@ public enum ToolbarBuilder {
             let u = usage[id]
             var limits: [ToolbarLimit] = []
             if c.showFiveHour {
-                limits.append(limit(u?.fiveHour, "5h", c, c.reset == .fiveHour || c.reset == .both, now, calendar))
+                limits.append(limit(u?.fiveHour, "5h", c, state.alerts.first, c.reset == .fiveHour || c.reset == .both, now, calendar))
             }
             if c.showSevenDay {
-                limits.append(limit(u?.sevenDay, "7d", c, c.reset == .sevenDay || c.reset == .both, now, calendar))
+                limits.append(limit(u?.sevenDay, "7d", c, state.alerts.first, c.reset == .sevenDay || c.reset == .both, now, calendar))
             }
             let name: String? = switch c.name {
             case .full: account.name
@@ -104,13 +104,13 @@ public enum ToolbarBuilder {
 
     private static func peak(_ u: Usage?) -> Int { max(u?.fiveHour?.percent ?? -1, u?.sevenDay?.percent ?? -1) }
 
-    private static func limit(_ w: UsageWindow?, _ label: String, _ c: ToolbarConfig, _ showReset: Bool,
+    private static func limit(_ w: UsageWindow?, _ label: String, _ c: ToolbarConfig, _ warnAt: Int, _ showReset: Bool,
                               _ now: Date, _ calendar: Calendar) -> ToolbarLimit {
         let used = w?.percent
         return ToolbarLimit(
             label: c.showLabels ? label : nil,
             percent: used.map { c.count == .used ? $0 : max(0, 100 - $0) },
-            isWarning: (used ?? 0) >= 80,
+            isWarning: (used ?? 0) >= warnAt,
             reset: showReset ? w?.resetsAt.map {
                 c.resetFormat == .timeLeft ? ResetText.timeLeft($0, now: now) : ResetText.clock($0, now: now, calendar: calendar)
             } : nil)

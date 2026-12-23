@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import Carbon.HIToolbox
 import SwitcherCore
 
 /// `ClaudeSwitcher --check` drives the running app with a throwaway accounts folder and the real Claude apps.
@@ -163,6 +164,132 @@ enum SelfCheck {
                                              windowNumber: sheet.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
             NSApp.postEvent(e, atStart: false)
         }
+    }
+
+    /// Clicks a point counted from the top left of a window, like the points in its picture.
+    static func click(_ window: NSWindow, _ x: Double, _ y: Double) {
+        press(window, NSPoint(x: x, y: window.frame.height - y))
+    }
+
+    static func type(_ window: NSWindow, _ key: String, code: Int, _ flags: NSEvent.ModifierFlags) {
+        if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                    context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: UInt16(code)) { NSApp.postEvent(e, atStart: false) }
+    }
+
+    /// What macOS sends when a global shortcut is pressed.
+    static func fire(_ action: ShortcutAction) {
+        var event: EventRef?
+        CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed), 0, 0, &event)
+        var id = EventHotKeyID(signature: 0x43535754, id: UInt32(ShortcutAction.allCases.firstIndex(of: action)!))
+        SetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), MemoryLayout<EventHotKeyID>.size, &id)
+        SendEventToEventTarget(event, GetApplicationEventTarget())
+    }
+
+    /// `--check-settings <empty home>`: presses the controls in Settings, then updates this copy from the feeds at CHECK_FEEDS.
+    /// scripts/check-settings.sh prepares the copy and the feeds.
+    static func settings(_ app: AppDelegate) async {
+        var failures = 0
+        func check(_ name: String, _ ok: Bool) { print(ok ? "ok   " : "FAIL ", name); if !ok { failures += 1 } }
+        setvbuf(stdout, nil, _IOLBF, 0)
+        let env = ProcessInfo.processInfo.environment, m = app.model!
+        guard let feeds = env["CHECK_FEEDS"], Bundle.main.bundleIdentifier?.hasSuffix(".settingscheck") == true else { print("FAIL  use scripts/check-settings.sh"); exit(1) }
+        m.state.updates = .manual
+        if env["CHECK_AUTOMATIC"] != nil {
+            m.updater.feed = URL(string: feeds + "good.json")!
+            m.state.lastUpdateCheck = nil
+            m.state.updates = .automatic
+            app.showSettings(.general)
+            await m.lookForUpdate()
+            check("an automatic update waits while Settings is open", m.updater.release != nil && m.updater.phase == .available)
+            app.settings?.close()
+            Task { await m.lookForUpdate() }
+            print(failures == 0 ? "PASSED SO FAR" : "\(failures) FAILED")
+            try? await Task.sleep(for: .seconds(60))
+            print("FAIL  the update installs by itself: \(m.updater.phase)")
+            exit(1)
+        }
+        app.showSettings(.general)
+        _ = await wait(5) { app.settings?.isVisible == true }
+        app.settings?.setContentSize(NSSize(width: 900, height: 1000))
+        try? await Task.sleep(for: .seconds(1))
+        let w = app.settings!
+        let isDark = { w.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+
+        click(w, 825, 134)
+        check("Dark turns the window dark", await wait(3) { m.state.theme == .dark && isDark() })
+        try? await Task.sleep(for: .milliseconds(400))
+        capture(w, "general-dark")
+        click(w, 773, 134)
+        check("Light turns it light", await wait(3) { m.state.theme == .light && !isDark() })
+        click(w, 692, 134)
+        check("Follow system lets macOS decide", await wait(3) { m.state.theme == .system && NSApp.appearance == nil })
+
+        check("another copy holds the macOS login item", LoginItem.state == .off)
+        click(w, 833, 182)
+        check("Open at login turns on anyway, without an error", await wait(5) { LoginItem.state == .on } && m.problem == nil)
+        try? await Task.sleep(for: .milliseconds(400))
+        capture(w, "general-light")
+        click(w, 833, 182)
+        check("and off again, leaving no file", await wait(5) { LoginItem.state == .off } && !FileManager.default.fileExists(atPath: LoginItem.agentFile!.path))
+
+        app.route.page = .shortcuts
+        try? await Task.sleep(for: .milliseconds(600))
+        click(w, 767, 134)
+        try? await Task.sleep(for: .milliseconds(400))
+        type(w, "j", code: kVK_ANSI_J, [])
+        try? await Task.sleep(for: .milliseconds(300))
+        check("a plain letter is refused", m.state[.openMenu] == nil)
+        capture(w, "shortcuts-hint")
+        type(w, "j", code: kVK_ANSI_J, [.control, .option, .shift])
+        check("pressing keys sets the shortcut", await wait(3) { m.state[.openMenu]?.label == "⌃⌥⇧J" } && m.refusedShortcuts.isEmpty)
+        fire(.openMenu)
+        check("the shortcut opens the menu", await wait(3) { app.popover.isShown })
+        app.popover.close()
+        try? await Task.sleep(for: .milliseconds(500))
+        click(w, 767, 284)
+        try? await Task.sleep(for: .milliseconds(400))
+        type(w, "j", code: kVK_ANSI_J, [.control, .option, .shift])
+        check("the same keys move to the new action", await wait(3) { m.state[.refresh] != nil && m.state[.openMenu] == nil })
+        click(w, 838, 284)
+        check("a shortcut can be cleared", await wait(3) { m.state.shortcuts.isEmpty })
+
+        app.route.page = .alerts
+        try? await Task.sleep(for: .milliseconds(600))
+        click(w, 833, 185)
+        check("the alert sound can be turned off", await wait(3) { !m.state.alerts.sound })
+        check("settings are saved", await wait(3) { (try? Store(paths: m.paths).load())??.alerts.sound == false })
+
+        app.route.page = .general
+        try? await Task.sleep(for: .milliseconds(600))
+        func look(_ feed: String) async {
+            m.updater.feed = URL(string: feeds + feed + ".json")!
+            click(w, 807, 326)
+            _ = await wait(10) { m.updater.phase != .idle && !m.updater.isBusy }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+        let before = try? Data(contentsOf: Bundle.main.executableURL!)
+        await look("none")
+        check("with nothing published it says so", m.updater.phase == .failed("No version has been published yet."))
+        await look("same")
+        check("the same version is not an update", m.updater.phase == .upToDate)
+        for (feed, words) in [("checksum", "checksum"), ("tampered", "signature"), ("other", "isn't the version")] {
+            m.updater.feed = URL(string: feeds + feed + ".json")!
+            await m.updater.check()
+            try? await Task.sleep(for: .milliseconds(500))
+            click(w, 815, 326)
+            let refused = await wait(30) { if case .failed(let t) = m.updater.phase { t.contains(words) } else { false } }
+            check("a bad download is refused: \(feed)", refused)
+            check("and the app is unchanged", (try? Data(contentsOf: Bundle.main.executableURL!)) == before && Updater.version == "0.0.1")
+        }
+        m.updater.feed = URL(string: feeds + "good.json")!
+        await m.updater.check()
+        try? await Task.sleep(for: .milliseconds(500))
+        capture(w, "update")
+        print(failures == 0 ? "PASSED SO FAR" : "\(failures) FAILED")
+        click(w, 815, 326)
+        try? await Task.sleep(for: .seconds(45))
+        print("FAIL  pressing Update restarts the app: \(m.updater.phase)")
+        exit(1)
     }
 
     static func run(_ app: AppDelegate) async {

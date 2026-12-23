@@ -1,12 +1,15 @@
 #!/bin/bash
-# Builds dist/Claude-Switcher-<version>.dmg, with a designed window for dragging the app to Applications.
+# Builds dist/Claude-Switcher-<version>.dmg, with a designed window for dragging the app to Applications,
+# and dist/Claude-Switcher-<version>.zip, which installed copies download to update. A release needs both.
 # With SIGN_IDENTITY and NOTARY_PROFILE set, the DMG is also signed and notarized by Apple.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ./scripts/build-app.sh
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)
-app="dist/Claude Switcher.app"
+app=".build/app/Claude Switcher.app"
 dmg="dist/Claude-Switcher-$version.dmg"
+zip="dist/Claude-Switcher-$version.zip"
+mkdir -p dist
 work=$(mktemp -d)
 mount=""
 cleanup() {
@@ -36,9 +39,15 @@ hdiutil detach "$mount" -quiet || { sleep 3; hdiutil detach "$mount" -quiet; }
 mount=""
 hdiutil convert "$work/rw.dmg" -format UDZO -imagekey zlib-level=9 -ov -quiet -o "$dmg"
 if [ -n "${SIGN_IDENTITY:-}" ] && [ -n "${NOTARY_PROFILE:-}" ]; then
+  ditto -c -k --keepParent "$app" "$work/notary.zip"
+  xcrun notarytool submit "$work/notary.zip" --keychain-profile "$NOTARY_PROFILE" --wait
+  xcrun stapler staple "$app"
   codesign --sign "$SIGN_IDENTITY" "$dmg"
   xcrun notarytool submit "$dmg" --keychain-profile "$NOTARY_PROFILE" --wait
   xcrun stapler staple "$dmg"
 fi
+rm -f "$zip"
+ditto -c -k --keepParent "$app" "$zip"
 hdiutil verify -quiet "$dmg"
+echo "Built $zip"
 echo "Built $dmg ($(du -h "$dmg" | cut -f1 | tr -d ' '))"

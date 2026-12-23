@@ -99,17 +99,6 @@ public enum DesktopSwitchMode: String, Codable, CaseIterable, Sendable {
     case quitAndReopen, sideBySide
 }
 
-public enum HotKeyChoice: String, Codable, CaseIterable, Sendable {
-    case off, controlOptionC, controlOptionSpace, optionCommandU
-}
-
-public struct AlertSettings: Codable, Equatable, Sendable {
-    public var at80 = true
-    public var at95 = true
-    public var onReset = true
-    public init() {}
-}
-
 public struct AppState: Codable, Equatable, Sendable {
     public var accounts: [Account]
     public var cliAccountID: String
@@ -119,7 +108,13 @@ public struct AppState: Codable, Equatable, Sendable {
     public var desktopMode = DesktopSwitchMode.quitAndReopen
     public var shareSkills = true
     public var refreshMinutes = 5
-    public var hotKey = HotKeyChoice.off
+    public var shortcuts: [String: Shortcut] = [:]
+    public var theme = Theme.system
+    public var updates = UpdateMode.notify
+    public var lastUpdateCheck: Date?
+    /// The version the person was last told about, so each is announced once.
+    public var announcedVersion: String?
+    public var asksBeforeClosingDesktop = true
     /// MCP servers offered to every account, including ones that are off everywhere.
     public var mcpLibrary: [MCPServer] = []
 
@@ -146,8 +141,29 @@ public struct AppState: Codable, Equatable, Sendable {
         desktopMode = try c.decodeIfPresent(DesktopSwitchMode.self, forKey: .desktopMode) ?? .quitAndReopen
         shareSkills = try c.decodeIfPresent(Bool.self, forKey: .shareSkills) ?? true
         refreshMinutes = try c.decodeIfPresent(Int.self, forKey: .refreshMinutes) ?? 5
-        hotKey = try c.decodeIfPresent(HotKeyChoice.self, forKey: .hotKey) ?? .off
+        let old = try decoder.container(keyedBy: OldKeys.self)
+        shortcuts = try c.decodeIfPresent([String: Shortcut].self, forKey: .shortcuts)
+            ?? (try old.decodeIfPresent(OldHotKey.self, forKey: .hotKey)?.shortcut).map { [ShortcutAction.openMenu.rawValue: $0] } ?? [:]
+        theme = try c.decodeIfPresent(Theme.self, forKey: .theme) ?? .system
+        updates = try c.decodeIfPresent(UpdateMode.self, forKey: .updates) ?? .notify
+        lastUpdateCheck = try c.decodeIfPresent(Date.self, forKey: .lastUpdateCheck)
+        announcedVersion = try c.decodeIfPresent(String.self, forKey: .announcedVersion)
+        asksBeforeClosingDesktop = try c.decodeIfPresent(Bool.self, forKey: .asksBeforeClosingDesktop) ?? true
         mcpLibrary = try c.decodeIfPresent([MCPServer].self, forKey: .mcpLibrary) ?? []
+    }
+
+    private enum OldKeys: String, CodingKey { case hotKey }
+
+    public subscript(_ action: ShortcutAction) -> Shortcut? {
+        get { shortcuts[action.rawValue] }
+        set { shortcuts[action.rawValue] = newValue }
+    }
+
+    /// The account after the active one, for switching with a shortcut.
+    public func next(_ surface: Surface) -> Account? {
+        guard accounts.count > 1 else { return nil }
+        let i = accounts.firstIndex { $0.id == activeID(surface) } ?? -1
+        return accounts[(i + 1) % accounts.count]
     }
 
     public func account(_ id: String) -> Account? { accounts.first { $0.id == id } }
@@ -157,6 +173,7 @@ public struct AppState: Codable, Equatable, Sendable {
     /// Drops an account. Anything that used it moves to the first one left, or to none.
     public mutating func remove(_ id: String) {
         accounts.removeAll { $0.id == id }
+        alerts.muted.remove(id)
         let next = accounts.first?.id ?? ""
         if cliAccountID == id { cliAccountID = next }
         if desktopAccountID == id { desktopAccountID = next }

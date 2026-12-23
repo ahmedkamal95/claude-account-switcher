@@ -2,10 +2,10 @@ import SwiftUI
 import SwitcherCore
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case accounts = "Accounts", mcp = "MCP servers", toolbar = "Toolbar", desktop = "Desktop", cli = "Terminal", alerts = "Alerts", general = "General"
+    case accounts = "Accounts", mcp = "MCP servers", toolbar = "Toolbar", desktop = "Desktop", cli = "Terminal", alerts = "Alerts", shortcuts = "Shortcuts", general = "General"
     case addAccount = "Add account"
     var id: String { rawValue }
-    static let sidebar: [SettingsPage] = [.accounts, .mcp, .toolbar, .desktop, .cli, .alerts, .general]
+    static let sidebar: [SettingsPage] = [.accounts, .mcp, .toolbar, .desktop, .cli, .alerts, .shortcuts, .general]
     var icon: String {
         switch self {
         case .accounts, .addAccount: "person.2.fill"
@@ -14,6 +14,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .desktop: "desktopcomputer"
         case .cli: "terminal.fill"
         case .alerts: "bell.fill"
+        case .shortcuts: "command"
         case .general: "gearshape.fill"
         }
     }
@@ -25,7 +26,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .desktop: "How Claude Desktop changes accounts."
         case .cli: "How claude in your terminal changes accounts."
         case .alerts: "When to tell you about limits."
-        case .general: "Startup, refresh and shortcut."
+        case .shortcuts: "Keys that work in every app."
+        case .general: "Appearance, startup, updates and privacy."
         }
     }
 }
@@ -129,78 +131,15 @@ struct SettingsView: View {
             case .accounts, .addAccount: AccountsPage(model: model, route: route)
             case .mcp: MCPPage(model: model, route: route)
             case .toolbar: ToolbarPage(model: model)
-            case .desktop: desktop
-            case .cli: terminal
-            case .alerts: alerts
+            case .desktop: DesktopPage(model: model)
+            case .cli: TerminalPage(model: model)
+            case .alerts: AlertsPage(model: model)
+            case .shortcuts: ShortcutsPage(model: model)
             case .general: GeneralPage(model: model, route: route)
             }
         }
         .frame(maxWidth: 720, alignment: .leading)
         .frame(maxWidth: .infinity)
-    }
-
-    @ViewBuilder private var desktop: some View {
-        Card(note: "Side by side keeps the other account open, so its Code sessions keep running. When you sign in to a new account, keep only that Claude open, so the browser returns to the right one.") {
-            Row("When switching") {
-                Segments(label: "When switching", selection: $model.state.desktopMode,
-                         options: [(.quitAndReopen, "Quit and reopen"), (.sideBySide, "Side by side")])
-            }
-            Row("Opening Claude from the Dock", detail: "Use the menu bar to open Claude with another account.", last: true) {
-                if let a = model.state.accounts.first(where: { $0.desktopFolder == nil }) {
-                    HStack(spacing: 7) { Avatar(account: a, size: 20); Text(a.name).font(.system(size: 13)) }
-                } else { Text("Not in the list").font(.system(size: 13)).foregroundStyle(.secondary) }
-            }
-        }
-    }
-
-    @ViewBuilder private var terminal: some View {
-        Card(note: "Adds one marked block to ~/.zshrc, and removes it when you turn this off. Open a new terminal window after changing it.") {
-            SwitchRow("Terminal switching", detail: "claude starts with the active account.", last: true,
-                      isOn: Binding(get: { model.shellIsOn }, set: { model.setShell($0) }))
-        }
-        Card("What accounts share") {
-            SwitchRow("Skills and agents", detail: "Every account uses the ones in ~/.claude.", isOn: $model.state.shareSkills)
-            Row("Plugins, MCP servers and session history", last: true) { Text("Separate").font(.system(size: 13)).foregroundStyle(.secondary) }
-        }
-    }
-
-    @ViewBuilder private var alerts: some View {
-        Card(note: "The app only tells you. It never switches accounts by itself.") {
-            SwitchRow("At 80% used", isOn: $model.state.alerts.at80)
-            SwitchRow("At 95% used", isOn: $model.state.alerts.at95)
-            SwitchRow("When a limit you nearly used up resets", last: true, isOn: $model.state.alerts.onReset)
-        }
-    }
-}
-
-struct GeneralPage: View {
-    @Bindable var model: AppModel
-    @Bindable var route: SettingsRoute
-    @State private var opensAtLogin = LoginItem.isOn
-    private var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "development" }
-
-    var body: some View {
-        Card {
-            SwitchRow("Open at login", isOn: Binding(get: { opensAtLogin }, set: { on in
-                guard !model.isDemo else { return }
-                do { try LoginItem.set(on) } catch { model.problem = error.localizedDescription }
-                opensAtLogin = LoginItem.isOn
-            }))
-            Row("Refresh usage every") {
-                Segments(label: "Refresh usage every", selection: $model.state.refreshMinutes, options: [2, 5, 10, 30].map { ($0, "\($0) min") })
-            }
-            Row("Keyboard shortcut", detail: "Opens the menu from anywhere.", last: true) {
-                Choice(label: "Keyboard shortcut", selection: $model.state.hotKey, options: HotKeyChoice.allCases.map { ($0, $0.label) }, width: 130)
-            }
-        }
-        Card("Privacy", note: "Claude Switcher \(version). An independent app, not made by Anthropic.") {
-            Row("Your Claude logins", detail: "Claude Code keeps them in the macOS Keychain, and Claude Desktop in its own encrypted storage. This app never opens either one. It asks Claude Code whether you're signed in, and reads account ids and MCP server setup from Claude's settings files.", last: true) { EmptyView() }
-        }
-        Card {
-            Row("Uninstall Claude Switcher", detail: "Deleting only the app keeps your accounts for next time. This removes them too.", last: true) {
-                Button("Uninstall") { route.sheet = .uninstall }.buttonStyle(Pill(.danger))
-            }
-        }
     }
 }
 

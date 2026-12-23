@@ -1,60 +1,196 @@
-# Claude Switcher
+<h1 align="center">Claude Switcher</h1>
 
-A Mac menu bar app for people with more than one Claude account. It switches Claude Desktop and Claude Code (CLI) separately, and shows each account's 5-hour and 7-day usage with reset times.
+<p align="center">
+A Mac menu bar app for people with more than one Claude account.<br>
+Switch Claude Desktop and Claude Code separately, and see how much of each limit is left.
+</p>
 
-![The popover](docs/popover.png)
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/popover-dark.png">
+  <img src="docs/popover-light.png" width="400" alt="The menu, with a Work and a Personal account. Each shows its 5-hour and 7-day usage, reset times, and buttons for Desktop and CLI.">
+</picture>
+</p>
 
-![The settings window](docs/settings.png)
+<p align="center">macOS 14 or later · Apple silicon and Intel</p>
+
+- **Two switches, not one.** Use Work in the terminal while Claude Desktop stays on Personal, or the other way round.
+- **Usage at a glance.** 5-hour and 7-day usage with reset times for every account, in the menu bar.
+- **Separate tools.** Each account has its own MCP servers, plugins and GitHub login.
+- **Your logins stay with Claude.** The app never sees a password or token for Claude. [How that works](#privacy)
+
+*All pictures show sample accounts.*
+
+## Contents
+
+[Install](#install) · [Add an account](#add-an-account) · [Switch accounts](#switch-accounts) · [Privacy](#privacy) · [Settings](#settings) · [Updates](#updates) · [Uninstall](#uninstall) · [Limits to know about](#limits-to-know-about) · [Build and test](#build-and-test)
 
 ## Install
 
-Open `Claude-Switcher-<version>.dmg` and drag the app to Applications. It works on macOS 14 or later, on Apple silicon and Intel.
+1. Open `Claude-Switcher-<version>.dmg` and drag the app to **Applications**.
+2. Open it from Applications. Its icon appears in the menu bar.
+3. macOS asks whether the app may send notifications. They tell you when an account is close to a limit. You can change this later in **Settings > Alerts**.
+4. Choose **Use the Claude on this Mac**, or add a different account.
 
-A DMG built without an Apple Developer ID is blocked the first time on other Macs. To allow it, open **System Settings > Privacy & Security** and click **Open Anyway**.
+You need [Claude Code](https://code.claude.com/docs/en/setup) for usage, sign-in and terminal switching. Claude Desktop is optional.
 
-The app starts with no accounts. Choose **Use the Claude on this Mac**, or add a different account.
+If macOS blocks the app the first time, open **System Settings > Privacy & Security** and click **Open Anyway**. This happens when a build isn't signed with an Apple Developer ID.
+
+## Add an account
+
+| 1. Name it | 2. Sign in |
+| --- | --- |
+| <img src="docs/dialog-add-light.png" width="380" alt="The Add account dialog, with name, colour, GitHub account and browser."> | <img src="docs/dialog-sign-in-light.png" width="380" alt="The Sign in dialog, with a separate sign-in for CLI and Desktop."> |
+
+1. Click **Add account**. Choose a name and colour, and optionally a GitHub account and the browser profile you sign in with.
+2. Claude Code creates a sign-in link. Open it in the right browser profile, or copy it.
+3. Sign in on Claude's own website. Claude Code finishes the sign-in and saves the login itself.
+4. To use the account in Claude Desktop too, click **Open Claude** on the Accounts page and sign in there. Desktop and Claude Code keep separate logins.
+
+Browser profiles work in Chrome, Edge, Brave, Vivaldi, Chromium, Dia and Firefox. Any other browser works without profiles.
+
+## Switch accounts
+
+Click **Desktop** or **CLI** on an account in the menu. Each one changes on its own.
+
+| | What happens |
+| --- | --- |
+| **CLI** | New terminal sessions start with that account. Sessions that are already open keep theirs. |
+| **Desktop** | Claude closes and opens again with that account, after asking you. Or choose **Side by side** in Settings to keep both open. |
+
+<img src="docs/popover-switch-light.png" width="400" alt="The menu asking before it closes Claude Desktop to switch accounts.">
+
+For the CLI, turn on **Terminal switching** in Settings > Terminal once, and open a new terminal window.
+
+The app warns you when Claude Desktop is signed in as a different account than the one it is listed under, and offers to fix it. It never switches accounts by itself.
+
+## Privacy
+
+Every account has its own folder, the way a browser has profiles. Switching changes which folder Claude opens. No login is copied, moved or read.
+
+```mermaid
+flowchart LR
+    A[Claude Switcher] -->|chooses a folder| B[Claude Code]
+    A -->|chooses a folder| C[Claude Desktop]
+    B --- D[(macOS Keychain)]
+    C --- E[("Claude's encrypted storage")]
+```
+
+**Where your Claude logins are**
+
+| | Kept by | Can this app read it? |
+| --- | --- | --- |
+| Claude Code login | Claude Code, in the macOS Keychain | It never opens it |
+| Claude Desktop login | Claude Desktop, encrypted in its own folder | It checks that a login exists, and never decrypts it |
+| Your password | Nobody here. You type it on Claude's website | No |
+
+**What the app reads:** whether you're signed in, your email and plan (from `claude auth status`), your usage (from `claude -p "/usage"`), account ids to notice mix-ups, and the MCP servers and plugins in Claude's settings files.
+
+**What the app saves,** in `~/.claude-switcher`: account names, colours, emails, the browser and GitHub account you chose, your settings, and the last usage numbers. The folders of accounts you add are there too, and Claude writes to those.
+
+**Keys for MCP servers** go straight to Claude Code, which saves them in that account's settings file. This app keeps only the name of the key.
+
+**GitHub:** if you choose a GitHub account, the launcher asks `gh` for its token when a session starts, and passes it to that session in memory. It isn't saved.
+
+**Network:** the app itself contacts only GitHub, to look for updates. It sends no account details and has no analytics. Everything else goes through Claude's own programs.
+
+## Settings
+
+### Accounts
+
+Change the name, colour, GitHub account and sign-in browser, or remove an account. Removing an account you added signs it out and moves its folder to the Trash. The Claude that was already on this Mac stays signed in unless you ask otherwise.
+
+<img src="docs/settings-accounts-light.png" width="720" alt="The Accounts page, with two accounts and their sign-in state.">
+
+### MCP servers
+
+Turn servers and plugins on or off for each account, such as Jira for Work and your own GitHub for Personal. Add your own by web address or command.
+
+<img src="docs/settings-mcp-servers-light.png" width="720" alt="The MCP servers page, with a switch for each server and account.">
+
+### Toolbar
+
+Choose what the menu bar shows: one account or both, 5-hour, 7-day, bars, numbers and reset times. The page previews it as you change it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/toolbar-dark.png">
+  <img src="docs/toolbar-light.png" width="331" alt="Four menu bar styles, from only a number to both accounts with usage.">
+</picture>
+
+<img src="docs/settings-toolbar-light.png" width="720" alt="The Toolbar page, with presets, a preview and options.">
+
+### Desktop and Terminal
+
+Choose how Claude Desktop switches and whether it asks before closing. Turn terminal switching on or off, pick the active account, and share your skills and agents between accounts.
+
+### Alerts
+
+Pick the two usage levels that notify you, which limits and accounts count, and whether there is a sound. **Send test** shows a sample.
+
+<img src="docs/settings-alerts-light.png" width="720" alt="The Alerts page, with alert levels, limits, accounts and a test button.">
+
+### Shortcuts
+
+Record your own keys to open the menu, switch to the next CLI or Desktop account, or refresh usage.
+
+<img src="docs/settings-shortcuts-light.png" width="720" alt="The Shortcuts page, with two recorded shortcuts.">
+
+### General
+
+Light, dark or follow system. Open at login, how often usage refreshes, updates and uninstall.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/settings-general-dark.png">
+  <img src="docs/settings-general-light.png" width="720" alt="The General page, with appearance, open at login, updates and privacy.">
+</picture>
+
+## Updates
+
+In **Settings > General**, choose what happens with new versions:
+
+- **Install automatically:** checks once a day, and installs while the menu and Settings are closed.
+- **Tell me:** checks once a day and shows an **Update** button. This is the default.
+- **Only when I check:** nothing happens until you click **Check now**.
+
+Before replacing anything, the app compares the download with the checksum GitHub publishes, and checks its version, identifier and code signature. If a check fails, the installed version stays.
+
+After an update, macOS may ask again for permissions you already gave, unless the build is signed with a Developer ID.
 
 ## Uninstall
 
-Open **Settings > General** and click **Uninstall**. This signs out the accounts you added, moves their data and the app to the Trash, and removes the lines in `~/.zshrc`. The Claude you already had on this Mac stays signed in.
+Click **Uninstall** in **Settings > General**. It signs out the accounts you added, moves their folders and the app to the Trash, and removes its lines from `~/.zshrc`. The Claude you already had on this Mac stays signed in.
 
-Deleting only the app keeps your accounts in `~/.claude-switcher`, so they are there if you install it again.
+Deleting only the app keeps your accounts, so they are there if you install it again.
 
-## Build
+## Limits to know about
 
-Needs Xcode.
+- **Claude Desktop:** the app opens it with `--user-data-dir`, which Anthropic doesn't document. An update to Claude could change how that works.
+- **Code sessions in Desktop** stay with the account they were started in.
+- **The Claude that was already on this Mac** uses the MCP servers and settings in `~/.claude`, exactly as when you open it from the Dock.
+- **Usage** is read from the text Claude Code prints. If that text changes, the app shows "Unavailable" instead of a guess.
+- **Dia:** macOS asks once whether Claude Switcher may control it, because Dia opens a profile only that way.
+- **Firefox:** if it's already open, the link opens in the profile it is showing.
+
+## Build and test
+
+You need Xcode. This builds the DMG for new installs and the zip that installed copies update from, both in `dist`. A release needs both files.
 
 ```bash
 ./scripts/build-dmg.sh
 ```
 
-Set `SIGN_IDENTITY` to a Developer ID certificate and `NOTARY_PROFILE` to a `notarytool` profile to make a DMG that opens without a warning.
+Set `SIGN_IDENTITY` to a Developer ID certificate and `NOTARY_PROFILE` to a `notarytool` profile for a build that opens without a warning.
 
-## How it works
+| Command | What it checks |
+| --- | --- |
+| `swift test` | The rules: usage, alerts, accounts, launcher, updates |
+| `swift run ClaudeSwitcher --check` | The real app and real Claude, with a throwaway accounts folder. It briefly opens its own Claude window |
+| `./scripts/check-settings.sh` | Settings, Open at login, and updating a throwaway copy from a local feed |
+| `./scripts/check-uninstall.sh` | Uninstalling a throwaway copy in an empty home folder |
+| `swift run ClaudeSwitcher --demo` | Nothing: it opens the app with sample accounts |
 
-- **Your Claude logins stay with Claude.** Claude Code keeps its login in the macOS Keychain, and Claude Desktop in its own encrypted storage. This app opens neither. It asks `claude auth status` whether you're signed in, and reads account ids and MCP server setup from Claude's settings files.
-- **CLI:** a small `claude` launcher in `~/.claude-switcher/bin` sets `CLAUDE_CONFIG_DIR` and starts the real Claude Code. Turn it on in Settings > Terminal, which adds a marked block to `~/.zshrc`.
-- **Desktop:** Claude is opened with `--user-data-dir`. Anthropic doesn't document this, so an update could change it. The app compares account ids and warns you if Desktop is signed in as someone else.
-- **Code sessions in Desktop:** they stay in the Claude they were started in. The Claude that was already on this Mac always opens as it does from the Dock, with the settings and MCP servers in `~/.claude`, so its sessions are found.
-- **MCP servers and plugins:** turned on and off per account with `claude mcp` and `claude plugin`. A key you enter goes straight to Claude Code, which saves it in that account's settings file.
-- **Usage:** read from `claude -p "/usage"`. If the text can't be understood, the app shows "Unavailable" instead of a guess.
-- **Sign-in:** opens in any installed browser. You can choose a profile in Chrome, Edge, Brave, Vivaldi, Chromium, Dia and Firefox. For Dia, macOS asks once if Claude Switcher may control it, because Dia only opens a profile that way. If Firefox is already open, the link goes to the profile it shows.
-- **GitHub:** if you choose a GitHub account, the launcher asks `gh` for its token when a session starts and passes it on in memory.
+`ClaudeSwitcher --snapshots <folder>` draws the pictures on this page.
 
-This is an independent app, not made by Anthropic.
+---
 
-## Test
-
-```bash
-swift test
-```
-
-```bash
-swift run ClaudeSwitcher --check
-```
-
-```bash
-./scripts/check-uninstall.sh
-```
-
-The second command drives the real app with a throwaway accounts folder. It briefly opens its own Claude window. The third uninstalls a throwaway copy of the app in an empty home folder. Use `--demo` to run with sample accounts.
+An independent app, not made by Anthropic.

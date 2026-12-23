@@ -21,6 +21,12 @@ struct PopoverView: View {
             }
             cards
             if let account = model.pendingDesktop { confirm(account) }
+            if let release = model.updater.release {
+                notice("Version \(release.version) is available", model.updater.isBusy ? "Updating…" : "The app restarts after updating.", "Update") {
+                    Task { await model.updater.install() }
+                }
+                .disabled(model.updater.isBusy)
+            }
             if !model.shellIsOn && !model.state.accounts.isEmpty {
                 notice("Terminal switching is off", "Turn it on so CLI follows your choice.", "Turn on") { openSettings(.cli) }
             }
@@ -100,7 +106,7 @@ struct AccountCard: View {
     let account: Account
     let signIn: () -> Void
     private var usage: Usage? { model.usage[account.id] }
-    private var almostFull: Bool { max(usage?.fiveHour?.percent ?? 0, usage?.sevenDay?.percent ?? 0) >= 80 }
+    private var almostFull: Bool { max(usage?.fiveHour?.percent ?? 0, usage?.sevenDay?.percent ?? 0) >= model.state.alerts.first }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -141,7 +147,7 @@ struct AccountCard: View {
 
     private func gauge(_ title: String, _ w: UsageWindow?) -> some View {
         HStack(spacing: 8) {
-            Ring(fraction: Double(w?.percent ?? 0) / 100, color: (w?.percent ?? 0) >= 80 ? .orange : account.color.solid)
+            Ring(fraction: Double(w?.percent ?? 0) / 100, color: (w?.percent ?? 0) >= model.state.alerts.first ? .orange : account.color.solid)
                 .frame(width: 50, height: 50)
                 .overlay {
                     Text(w.map { "\($0.percent)%" } ?? "–").font(.system(size: 13, weight: .semibold).monospacedDigit())
