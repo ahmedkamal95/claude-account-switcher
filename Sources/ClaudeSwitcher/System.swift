@@ -23,9 +23,18 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         return c
     }
 
+    #if DEBUG
+    /// Stands in for macOS in test copies.
+    var testAnswer: Permission?
+    var testSent: [String] = []
+    #endif
+
     func start() { _ = center }
 
     func permission() async -> Permission {
+        #if DEBUG
+        if let testAnswer { return testAnswer }
+        #endif
         guard let center else { return .unknown }
         return switch await center.notificationSettings().authorizationStatus {
         case .notDetermined: .notAsked
@@ -44,19 +53,25 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         return await permission()
     }
 
-    func post(_ event: UsageEvent, account: Account, sound: Bool) {
+    func post(_ event: UsageEvent, account: Account, _ settings: AlertSettings) {
         switch event {
         case .reached(let percent, let limit):
-            send("\(account.name) has used \(percent)% of its \(limit) limit", "You can switch accounts from the menu bar.", sound: sound)
-        case .reset(let limit): send("\(account.name)'s \(limit) limit has reset", "", sound: sound)
+            send("\(account.name) has used \(percent)% of its \(limit) limit", "You can switch accounts from the menu bar.", settings)
+        case .reset(let limit): send("\(account.name)'s \(limit) limit has reset", "", settings)
         }
     }
 
-    func send(_ title: String, _ body: String, sound: Bool, done: @escaping @Sendable (Error?) -> Void = { _ in }) {
+    func send(_ title: String, _ body: String, _ settings: AlertSettings, done: @escaping @Sendable (Error?) -> Void = { _ in }) {
         let c = UNMutableNotificationContent()
         c.title = title
         c.body = body
-        if sound { c.sound = .default }
+        if settings.sound {
+            let file = settings.soundFile.flatMap { FileManager.default.fileExists(atPath: AlertSound.folder(Paths()).appending(path: $0).path) ? $0 : nil }
+            c.sound = file.map { UNNotificationSound(named: UNNotificationSoundName($0)) } ?? .default
+        }
+        #if DEBUG
+        if testAnswer != nil { testSent.append(title) }
+        #endif
         center?.add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil), withCompletionHandler: done)
     }
 
@@ -71,6 +86,50 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
         await MainActor.run { Notifier.shared.onClick() }
+    }
+}
+
+/// The notification sound. macOS plays only files in a Sounds folder, so the chosen one is copied to ~/Library/Sounds.
+enum AlertSound {
+    private static let prefix = "Claude Switcher - "
+    static let included = URL(filePath: "/System/Library/Sounds")
+
+    static func folder(_ paths: Paths) -> URL { paths.home.appending(path: "Library/Sounds") }
+    static func title(_ file: String) -> String { String(file.dropFirst(prefix.count)).replacing(/\.[^.]*$/, with: "") }
+
+    /// The sounds that come with macOS.
+    static let all: [URL] = ((try? FileManager.default.contentsOfDirectory(at: included, includingPropertiesForKeys: nil)) ?? [])
+        .filter { $0.pathExtension == "aiff" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+
+    static func add(_ source: URL, to paths: Paths) async throws -> String {
+        guard let sound = NSSound(contentsOf: source, byReference: true), sound.duration > 0 else { throw ToolError("macOS can't play that file. Choose another one.") }
+        guard sound.duration <= 30 else { throw ToolError("Choose a sound of 30 seconds or less. macOS doesn't play longer ones.") }
+        let fm = FileManager.default, name = prefix + source.deletingPathExtension().lastPathComponent + ".caf"
+        try fm.createDirectory(at: folder(paths), withIntermediateDirectories: true)
+        let temp = fm.temporaryDirectory.appending(path: "\(UUID().uuidString).caf")
+        defer { try? fm.removeItem(at: temp) }
+        // Notifications can't play MP3 or M4A, so every sound is saved in a form they can.
+        let out = try await Command.run(URL(filePath: "/usr/bin/afconvert"), ["-f", "caff", "-d", "LEI16", source.path, temp.path],
+                                        environment: ["PATH": "/usr/bin:/bin"], directory: fm.temporaryDirectory, timeout: 30)
+        guard out.code == 0 else { throw ToolError("That sound couldn't be prepared. Choose another one.") }
+        try Data(contentsOf: temp).write(to: folder(paths).appending(path: name), options: .atomic)
+        return name
+    }
+
+    /// Removes the copies this app made, and nothing else in the folder.
+    static func clean(_ paths: Paths, except kept: String?) {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder(paths), includingPropertiesForKeys: nil)) ?? []
+        for f in files where f.lastPathComponent.hasPrefix(prefix) && f.lastPathComponent != kept { try? FileManager.default.removeItem(at: f) }
+    }
+
+    @MainActor private static var playing: NSSound?
+    @MainActor static func play(_ file: String, _ paths: Paths) {
+        #if DEBUG
+        if Bundle.main.bundleIdentifier?.hasSuffix("check") == true { return }
+        #endif
+        playing?.stop()
+        playing = NSSound(contentsOf: folder(paths).appending(path: file), byReference: true)
+        playing?.play()
     }
 }
 

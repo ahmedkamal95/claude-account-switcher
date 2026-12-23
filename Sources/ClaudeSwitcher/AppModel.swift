@@ -154,16 +154,23 @@ final class AppModel {
         Task { await askForNotifications() }
     }
 
-    /// Runs every 30 minutes, and asks GitHub once a day. Installs by itself only when that was chosen, and while no window of the app is open.
+    /// Runs every 30 minutes. Asks GitHub when the app has just opened, and then once a day. Installs by itself only when that was chosen, and while no window of the app is open.
     func lookForUpdate() async {
         guard state.updates != .manual else { return }
-        if state.lastUpdateCheck.map({ Date().timeIntervalSince($0) > 86400 }) ?? true { await checkForUpdate() }
-        guard let release = updater.release, !Task.isCancelled else { return }
+        if updater.phase == .idle || (state.lastUpdateCheck.map { Date().timeIntervalSince($0) > 86400 } ?? true) { await checkForUpdate() }
+        guard updater.release != nil, !Task.isCancelled else { return }
         if state.updates == .automatic {
             if isIdle(), !isSwitchingDesktop, !isRefreshing, busy.isEmpty { await updater.install() }
-        } else if state.announcedVersion != release.version {
-            state.announcedVersion = release.version
-            Notifier.shared.send("Claude Switcher \(release.version) is available", "Open the menu to update.", sound: false)
+        } else { await announceUpdate() }
+    }
+
+    /// Once per version. It only counts when macOS lets the notification through, so turning notifications on later still brings it.
+    private func announceUpdate() async {
+        guard state.updates == .notify, let version = updater.release?.version, state.announcedVersion != version,
+              await Notifier.shared.permission() == .allowed, state.announcedVersion != version else { return }
+        state.announcedVersion = version
+        Notifier.shared.send("Claude Switcher \(version) is available", "Open the menu to update.", state.alerts) { error in
+            if error != nil { Task { @MainActor in self.state.announcedVersion = nil } }
         }
     }
 
@@ -180,15 +187,29 @@ final class AppModel {
         let answer = await Notifier.shared.ask()
         openQuestions -= 1
         notifications = answer
+        if answer == .allowed { await announceUpdate() }
     }
 
     func sendTestNotification() async {
         await askForNotifications()
         guard notifications == .allowed else { return }
         let name = state.accounts.first?.name ?? "Work"
-        Notifier.shared.send("\(name) has used \(state.alerts.first)% of its 5-hour limit", "This is a test from Claude Switcher.", sound: state.alerts.sound) { error in
+        Notifier.shared.send("\(name) has used \(state.alerts.first)% of its 5-hour limit", "This is a test from Claude Switcher.", state.alerts) { error in
             if let text = error?.localizedDescription { Task { @MainActor in self.problem = text } }
         }
+    }
+
+    /// nil goes back to the macOS sound.
+    func useSound(_ source: URL?) async {
+        guard !isDemo else { return }
+        problem = nil
+        do {
+            var file: String?
+            if let source { file = try await AlertSound.add(source, to: paths) }
+            state.alerts.soundFile = file
+            AlertSound.clean(paths, except: file)
+            if let file { AlertSound.play(file, paths) }
+        } catch { problem = error.localizedDescription }
     }
 
     func refresh() async {
@@ -217,7 +238,7 @@ final class AppModel {
             }
             let new = try await cli.usage(account)
             for event in UsageEvent.between(usage[account.id], new, settings: state.alerts) {
-                if !state.alerts.muted.contains(account.id) { Notifier.shared.post(event, account: account, sound: state.alerts.sound) }
+                if !state.alerts.muted.contains(account.id) { Notifier.shared.post(event, account: account, state.alerts) }
             }
             usage[account.id] = new
             usageErrors[account.id] = nil
@@ -413,6 +434,7 @@ final class AppModel {
         }
         shellIsOn = false
         try? LoginItem.set(false)
+        AlertSound.clean(paths, except: nil)
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
         // Fails when the app runs from the DMG or a read-only place. The person then does this step.
         var inTrash: NSURL?

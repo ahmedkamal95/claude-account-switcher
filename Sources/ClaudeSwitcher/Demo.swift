@@ -57,7 +57,7 @@ enum Snapshots {
             for page in SettingsPage.sidebar {
                 let r = SettingsRoute()
                 r.page = page
-                save(SettingsView(model: m, route: r).frame(width: 900, height: page == .toolbar ? 1180 : page == .accounts ? 980 : page == .alerts ? 800 : 690),
+                save(SettingsView(model: m, route: r).frame(width: 900, height: page == .toolbar ? 1180 : page == .accounts ? 980 : page == .alerts ? 860 : 690),
                      "settings-\(page.rawValue.lowercased().replacingOccurrences(of: " ", with: "-"))-\(suffix)", dir, dark)
             }
             let me = m.state.accounts[1], server = MCPServer(name: "jira", transport: .http, url: "https://a.b", secretNames: ["Authorization"])

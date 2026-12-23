@@ -64,7 +64,11 @@ server.serve_forever()
 PY
 until [ -s "$work/feed/port" ]; do sleep 0.1; done
 read -r server base < "$work/feed/port"
-export CHECK_FEEDS="$base" CHECK_RELAUNCH="$work/version"
+mkdir -p "$work/sounds"
+afconvert -f m4af -d aac /System/Library/Sounds/Glass.aiff "$work/sounds/My sound.m4a"
+python3 -I -c 'import sys, wave; w = wave.open(sys.argv[1], "wb"); w.setparams((1, 2, 8000, 0, "NONE", "")); w.writeframes(bytes(2 * 8000 * 31))' "$work/sounds/long.wav"
+echo "not a sound" > "$work/sounds/text.mp3"
+export CHECK_SOUNDS="$work/sounds" CHECK_FEEDS="$base" CHECK_RELAUNCH="$work/version"
 
 first="$work/first/Switcher Check.app/Contents/MacOS/ClaudeSwitcher"
 installed="$work/installed/Switcher Check.app"

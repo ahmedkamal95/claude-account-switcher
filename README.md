@@ -86,7 +86,7 @@ flowchart LR
 
 **What the app reads:** whether you're signed in, your email and plan (from `claude auth status`), your usage (from `claude -p "/usage"`), account ids to notice mix-ups, and the MCP servers and plugins in Claude's settings files.
 
-**What the app saves,** in `~/.claude-switcher`: account names, colours, emails, the browser and GitHub account you chose, your settings, and the last usage numbers. The folders of accounts you add are there too, and Claude writes to those.
+**What the app saves,** in `~/.claude-switcher`: account names, colours, emails, the browser and GitHub account you chose, your settings, and the last usage numbers. The folders of accounts you add are there too, and Claude writes to those. If you choose a notification sound, a copy goes to `~/Library/Sounds`, because macOS plays it from there. Uninstalling removes it.
 
 **Keys for MCP servers** go straight to Claude Code, which saves them in that account's settings file. This app keeps only the name of the key.
 
@@ -125,7 +125,7 @@ Choose how Claude Desktop switches and whether it asks before closing. Turn term
 
 ### Alerts
 
-Pick the two usage levels that notify you, which limits and accounts count, and whether there is a sound. **Send test** shows a sample.
+Pick the two usage levels that notify you, which limits and accounts count, and the notification sound. Use one that comes with macOS, or your own file of up to 30 seconds. **Send test** shows a sample.
 
 <img src="docs/settings-alerts-light.png" width="720" alt="The Alerts page, with alert levels, limits, accounts and a test button.">
 
@@ -148,8 +148,8 @@ Light, dark or follow system. Open at login, how often usage refreshes, updates 
 
 In **Settings > General**, choose what happens with new versions:
 
-- **Install automatically:** checks once a day, and installs while the menu and Settings are closed.
-- **Tell me:** checks once a day and shows an **Update** button. This is the default.
+- **Install automatically:** checks when the app opens and once a day, and installs while the menu and Settings are closed.
+- **Tell me:** checks at the same times, sends one notification, and shows an **Update** button. This is the default.
 - **Only when I check:** nothing happens until you click **Check now**.
 
 If a daily check fails, for example because you're offline, the app tries again after 30 minutes.

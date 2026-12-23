@@ -62,6 +62,8 @@ enum SelfCheck {
         """)
         try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home.appending(path: ".local/bin/claude").path)
         write(".zshrc", "export KEEP=1\n")
+        write("Library/Sounds/Claude Switcher - Glass.caf", "x")
+        write("Library/Sounds/Other.aiff", "x")
         write(".claude/settings.json", "{}")
         write(".claude.json", "{}")
         write("Library/Application Support/Claude/config.json", "{}")
@@ -105,6 +107,7 @@ enum SelfCheck {
         pressMainButton(delegate.settings?.attachedSheet)
         check("pressing Uninstall moves the app to the Trash", await wait(15) { m.isUninstalled && !fm.fileExists(atPath: app.path) })
         check("only the added account is signed out", read("logouts") == folder + "\n")
+        check("its notification sound is gone, and other sounds stay", read("Library/Sounds/Claude Switcher - Glass.caf").isEmpty && read("Library/Sounds/Other.aiff") == "x")
         check("~/.zshrc is back as it was", read(".zshrc") == "export KEEP=1\n")
         m.state.refreshMinutes = 30
         m.tick()
@@ -207,7 +210,23 @@ enum SelfCheck {
             m.updater.feed = URL(string: feeds + "good.json")!
             await m.lookForUpdate()
             check("after an answer it waits a day", m.updater.release == nil)
+
+            // Notifications are off when the update is found, and turned on later.
+            let mac = Notifier.shared
+            mac.testAnswer = .denied
             m.state.lastUpdateCheck = nil
+            await m.lookForUpdate()
+            check("with notifications off, an update isn't counted as announced", m.updater.release != nil && mac.testSent.isEmpty && m.state.announcedVersion == nil)
+            mac.testAnswer = .allowed
+            await m.askForNotifications()
+            check("turning them on announces it", mac.testSent == ["Claude Switcher 9.9.9 is available"] && m.state.announcedVersion == "9.9.9")
+            await m.lookForUpdate()
+            await m.askForNotifications()
+            check("and only once", mac.testSent.count == 1)
+            let reopened = AppModel(paths: m.paths, state: m.state)
+            reopened.updater.feed = m.updater.feed
+            await reopened.lookForUpdate()
+            check("after reopening the app, the Update button is back without a second notification", reopened.updater.release != nil && mac.testSent.count == 1)
             m.state.updates = .automatic
             app.showSettings(.general)
             await m.lookForUpdate()
@@ -269,6 +288,25 @@ enum SelfCheck {
         click(w, 833, 185)
         check("the alert sound can be turned off", await wait(3) { !m.state.alerts.sound })
         check("settings are saved", await wait(3) { (try? Store(paths: m.paths).load())??.alerts.sound == false })
+
+        let sounds = AlertSound.folder(m.paths), given = URL(filePath: env["CHECK_SOUNDS"] ?? "/")
+        try? FileManager.default.createDirectory(at: sounds, withIntermediateDirectories: true)
+        try? Data("x".utf8).write(to: sounds.appending(path: "Someone else's.aiff"))
+        let list = { Set((try? FileManager.default.contentsOfDirectory(atPath: sounds.path)) ?? []) }
+        await m.useSound(AlertSound.included.appending(path: "Glass.aiff"))
+        check("a macOS sound can be chosen", m.state.alerts.soundFile == "Claude Switcher - Glass.caf" && NSSound(contentsOf: sounds.appending(path: "Claude Switcher - Glass.caf"), byReference: true) != nil)
+        await m.useSound(given.appending(path: "My sound.m4a"))
+        check("your own file can be chosen", m.state.alerts.soundFile == "Claude Switcher - My sound.caf" && m.problem == nil)
+        check("only the chosen copy is kept, and other sounds stay", list() == ["Claude Switcher - My sound.caf", "Someone else's.aiff"])
+        await m.useSound(given.appending(path: "long.wav"))
+        check("a sound over 30 seconds is refused", m.problem?.contains("30 seconds") == true && m.state.alerts.soundFile == "Claude Switcher - My sound.caf")
+        await m.useSound(given.appending(path: "text.mp3"))
+        check("a file that isn't a sound is refused", m.problem?.contains("can't play") == true)
+        m.state.alerts.sound = true
+        try? await Task.sleep(for: .milliseconds(500))
+        capture(w, "alerts-sound")
+        await m.useSound(nil)
+        check("the Mac default can be chosen again", m.state.alerts.soundFile == nil && m.problem == nil && list() == ["Someone else's.aiff"])
 
         app.route.page = .general
         try? await Task.sleep(for: .milliseconds(600))

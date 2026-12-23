@@ -41,6 +41,8 @@ public struct AlertSettings: Codable, Equatable, Sendable {
     public var fiveHour = true
     public var sevenDay = true
     public var sound = true
+    /// A file in ~/Library/Sounds. nil is the sound macOS uses for notifications.
+    public var soundFile: String?
     /// Accounts that stay quiet.
     public var muted: Set<String> = []
     public init() {}
@@ -56,6 +58,7 @@ public struct AlertSettings: Codable, Equatable, Sendable {
         fiveHour = try c.decodeIfPresent(Bool.self, forKey: .fiveHour) ?? true
         sevenDay = try c.decodeIfPresent(Bool.self, forKey: .sevenDay) ?? true
         sound = try c.decodeIfPresent(Bool.self, forKey: .sound) ?? true
+        soundFile = try c.decodeIfPresent(String.self, forKey: .soundFile)
         muted = try c.decodeIfPresent(Set<String>.self, forKey: .muted) ?? []
     }
 }

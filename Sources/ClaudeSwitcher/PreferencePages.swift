@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import SwitcherCore
 
 struct GeneralPage: View {
@@ -47,7 +48,7 @@ struct UpdatesCard: View {
 
     var body: some View {
         let u = model.updater
-        Card("Updates", note: "Looks on GitHub once a day, or again after 30 minutes if that fails. Nothing about you, your accounts or this Mac is sent.") {
+        Card("Updates", note: "Looks on GitHub when the app opens and once a day. Nothing about you, your accounts or this Mac is sent.") {
             Row("Version \(Updater.version)", detail: detail) {
                 HStack(spacing: 10) {
                     if u.isBusy { ProgressView().controlSize(.small) }
@@ -156,6 +157,17 @@ struct AlertsPage: View {
                 } }
             }
             SwitchRow("Play a sound", isOn: $model.state.alerts.sound)
+            if model.state.alerts.sound {
+                Row("Sound", detail: "Used for every notification from this app.") {
+                    HStack(spacing: 8) {
+                        if let file = model.state.alerts.soundFile {
+                            Button { AlertSound.play(file, model.paths) } label: { Image(systemName: "play.fill") }
+                                .buttonStyle(Pill(.soft)).accessibilityLabel("Play the sound")
+                        }
+                        Choice(label: "Sound", selection: Binding(get: { model.state.alerts.soundFile }, set: pickSound), options: sounds, width: 170)
+                    }
+                }
+            }
             Row("Test", detail: "Sends a sample alert with your settings.", last: true) {
                 Button("Send test") { Task { await model.sendTestNotification() } }.buttonStyle(Pill(.soft)).disabled([.denied, .refusedByMac].contains(model.notifications) || model.isAskingForNotifications)
             }
@@ -186,6 +198,29 @@ struct AlertsPage: View {
                     }))
                 }
             }
+        }
+    }
+
+    private static let chooseFile = "choose"
+
+    private var sounds: [(String?, String)] {
+        var list: [(String?, String)] = [(nil, "Mac default")]
+        let names = AlertSound.all.map { $0.deletingPathExtension().lastPathComponent }
+        if let now = model.state.alerts.soundFile, !names.contains(AlertSound.title(now)) { list.append((now, AlertSound.title(now))) }
+        // The chosen one is stored by its file name, and the others by the name macOS gives them.
+        list += names.map { n in (model.state.alerts.soundFile.flatMap { AlertSound.title($0) == n ? $0 : nil } ?? n, n) }
+        return list + [(Self.chooseFile, "Choose a file…")]
+    }
+
+    private func pickSound(_ choice: String?) {
+        if choice == Self.chooseFile {
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = [.audio]
+            panel.message = "Choose a sound of 30 seconds or less."
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            Task { await model.useSound(url) }
+        } else if choice != model.state.alerts.soundFile || choice == nil {
+            Task { await model.useSound(choice.map { AlertSound.included.appending(path: "\($0).aiff") }) }
         }
     }
 
