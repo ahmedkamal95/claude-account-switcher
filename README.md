@@ -1,40 +1,77 @@
+<p align="center"><img src="docs/icon.png" width="96" alt="Claude Switcher icon"></p>
+
 <h1 align="center">Claude Switcher</h1>
 
 <p align="center">
-A Mac menu bar app for people with more than one Claude account.<br>
+Use more than one Claude account on your Mac.<br>
 Switch Claude Desktop and Claude Code separately, and see how much of each limit is left.
 </p>
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/popover-dark.png">
-  <img src="docs/popover-light.png" width="400" alt="The menu, with a Work and a Personal account. Each shows its 5-hour and 7-day usage, reset times, and buttons for Desktop and CLI.">
-</picture>
+<a href="https://github.com/ahmedkamal95/claude-account-switcher/releases/latest"><img src="https://img.shields.io/github/v/release/ahmedkamal95/claude-account-switcher?label=Download&style=for-the-badge&color=5B4FCF" alt="Download the latest version"></a>
 </p>
 
-<p align="center">macOS 14 or later · Apple silicon and Intel</p>
+<p align="center">
+<img src="https://img.shields.io/badge/macOS-14%20or%20later-555" alt="macOS 14 or later">
+<img src="https://img.shields.io/badge/Mac-Apple%20silicon%20and%20Intel-555" alt="Apple silicon and Intel">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1C9A6C" alt="MIT license"></a>
+</p>
 
-- **Two switches, not one.** Use Work in the terminal while Claude Desktop stays on Personal, or the other way round.
-- **Usage at a glance.** 5-hour and 7-day usage with reset times for every account, in the menu bar.
-- **Separate tools.** Each account has its own MCP servers, plugins and GitHub login.
-- **Your logins stay with Claude.** The app never sees a password or token for Claude. [How that works](#privacy)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/header-dark.png">
+  <img src="docs/header-light.png" alt="The menu with a Work and a Personal account, each with 5-hour and 7-day usage and buttons for Desktop and CLI, in front of the settings window.">
+</picture>
 
-*All pictures show sample accounts.*
+<p align="center"><sub>All pictures show sample accounts.</sub></p>
 
-## Contents
+## What it does
 
-[Install](#install) · [Add an account](#add-an-account) · [Switch accounts](#switch-accounts) · [Privacy](#privacy) · [Settings](#settings) · [Updates](#updates) · [Uninstall](#uninstall) · [Limits to know about](#limits-to-know-about) · [Build and test](#build-and-test)
+| Feature | What you get |
+| --- | --- |
+| **Two switches, not one** | Use Work in the terminal while Claude Desktop stays on Personal, or the other way round. |
+| **Usage at a glance** | 5-hour and 7-day usage with reset times for every account, in the menu bar. |
+| **Separate tools** | Each account has its own MCP servers, plugins and GitHub login. |
+| **Alerts** | A notification at the usage levels you choose, and when a limit resets. |
+| **Private** | Your logins stay with Claude. The app never sees a Claude password or token. [How that works](#privacy) |
+
+**Contents:** [Install](#install) · [Add an account](#add-an-account) · [Switch accounts](#switch-accounts) · [Privacy](#privacy) · [Settings](#settings) · [Updates](#updates) · [Uninstall](#uninstall) · [Limits to know about](#limits-to-know-about) · [Help](#help) · [Build and test](#build-and-test)
 
 ## Install
 
-1. Open `Claude-Switcher-<version>.dmg` and drag the app to **Applications**.
-2. Open it from Applications. Its icon appears in the menu bar.
-3. macOS asks whether the app may send notifications. They tell you when an account is close to a limit. You can change this later in **Settings > Alerts**.
-4. Choose **Use the Claude on this Mac**, or add a different account.
+You need macOS 14 or later and [Claude Code](https://code.claude.com/docs/en/setup). Claude Desktop is optional.
 
-You need [Claude Code](https://code.claude.com/docs/en/setup) for usage, sign-in and terminal switching. Claude Desktop is optional.
+### 1. Download
 
-If macOS blocks the app the first time, open **System Settings > Privacy & Security** and click **Open Anyway**. This happens when a build isn't signed with an Apple Developer ID.
+Open the **[latest release](https://github.com/ahmedkamal95/claude-account-switcher/releases/latest)** and download the file that ends in `.dmg`. The `.zip` is only for the app's own updates.
+
+### 2. Drag the app to Applications
+
+Open the downloaded file and drag **Claude Switcher** onto the **Applications** folder.
+
+<p align="center"><img src="docs/install.png" width="560" alt="The installer window, with the app on the left and the Applications folder on the right."></p>
+
+### 3. Allow it to open
+
+Open Claude Switcher from Applications. The first time, macOS blocks it, because it isn't signed with a paid Apple Developer ID.
+
+1. Close the message from macOS.
+2. Open **System Settings > Privacy & Security** and scroll down to **Security**.
+3. Click **Open Anyway** next to Claude Switcher, and confirm.
+
+You do this once for each DMG you download. The code is all here if you'd rather [build it yourself](#build-and-test).
+
+### 4. Add your first account
+
+<img src="docs/popover-empty-light.png" width="300" align="right" alt="The menu before any account is added, with buttons to use the Claude on this Mac or add a different account.">
+
+The icon appears in the menu bar, and Settings opens.
+
+- **Use the Claude on this Mac** keeps the sign-in, settings and history you already have.
+- **Add a different account** starts a new, separate one.
+
+macOS also asks whether the app may send notifications. They tell you when an account is close to a limit. You can change this later in **Settings > Alerts**.
+
+<br clear="right">
 
 ## Add an account
 
@@ -173,6 +210,10 @@ Deleting only the app keeps your accounts, so they are there if you install it a
 - **Dia:** macOS asks once whether Claude Switcher may control it, because Dia opens a profile only that way.
 - **Firefox:** if it's already open, the link opens in the profile it is showing.
 
+## Help
+
+Found a problem or have an idea? [Open an issue](https://github.com/ahmedkamal95/claude-account-switcher/issues). Leave out emails and account details.
+
 ## Build and test
 
 You need Xcode. This builds the DMG for new installs and the zip that installed copies update from, both in `dist`. A release needs both files.
@@ -191,7 +232,7 @@ Set `SIGN_IDENTITY` to a Developer ID certificate and `NOTARY_PROFILE` to a `not
 | `./scripts/check-uninstall.sh` | Uninstalling a throwaway copy in an empty home folder |
 | `swift run ClaudeSwitcher --demo` | Nothing: it opens the app with sample accounts |
 
-`ClaudeSwitcher --snapshots <folder>` draws the pictures on this page.
+`ClaudeSwitcher --snapshots <folder>` draws the app pictures on this page, and `scripts/make-readme-images.swift` draws the header and the install window.
 
 ## License
 
